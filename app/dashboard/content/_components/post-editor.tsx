@@ -25,8 +25,9 @@ import {
 } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import {
-  CONTENT_KIND_LABELS,
+  contentKindLabel,
   contentKindsForPlatform,
+  defaultKindForPlatform,
   CONTENT_PLATFORMS,
   CONTENT_PLATFORM_LABELS,
   CONTENT_STATUS_HINTS,
@@ -215,7 +216,7 @@ function PostForm({
     const next = toContentPlatform(value)
     setPlatform(next)
     const offered = contentKindsForPlatform(next)
-    changeKind(offered.includes(kind) ? kind : offered[0], next)
+    changeKind(offered.includes(kind) ? kind : defaultKindForPlatform(next), next)
   }
 
   const onSubmit = (formData: FormData) => {
@@ -283,7 +284,7 @@ function PostForm({
               <SelectContent>
                 {kinds.map((option) => (
                   <SelectItem key={option} value={option}>
-                    {CONTENT_KIND_LABELS[option]}
+                    {contentKindLabel(option, platform)}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -380,16 +381,22 @@ function PostForm({
           ) : (
             <input type="hidden" name="rawFolderUrl" value={post.rawFolderUrl ?? ""} />
           )}
-          <div className="grid gap-2">
-            <Label htmlFor={`editsfolder-${post.id}`}>{linkLabels.folder}</Label>
-            <Input
-              id={`editsfolder-${post.id}`}
-              name="editsFolderUrl"
-              type="url"
-              defaultValue={post.editsFolderUrl ?? ""}
-              placeholder={linkLabels.folderHint}
-            />
-          </div>
+          {/* LinkedIn works off the post's Drive link alone, so it has no
+              folder to ask for. The saved value rides along untouched. */}
+          {platform !== "LINKEDIN" ? (
+            <div className="grid gap-2">
+              <Label htmlFor={`editsfolder-${post.id}`}>{linkLabels.folder}</Label>
+              <Input
+                id={`editsfolder-${post.id}`}
+                name="editsFolderUrl"
+                type="url"
+                defaultValue={post.editsFolderUrl ?? ""}
+                placeholder={linkLabels.folderHint}
+              />
+            </div>
+          ) : (
+            <input type="hidden" name="editsFolderUrl" value={post.editsFolderUrl ?? ""} />
+          )}
         </div>
 
         {/* Script for a reel, Title + Content for a carousel. `originalKind` is

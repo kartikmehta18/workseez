@@ -107,6 +107,23 @@ export function contentKindsForPlatform(platform: ContentPlatform): readonly Con
 }
 
 /**
+ * The type a new post starts on for each platform — the first one offered,
+ * except on LinkedIn, where most of what goes out is an infographic.
+ */
+export function defaultKindForPlatform(platform: ContentPlatform): ContentKind {
+  return platform === "LINKEDIN" ? "INFOGRAPHIC" : CONTENT_KINDS_BY_PLATFORM[platform][0]
+}
+
+/**
+ * A type's name on a given platform. Only the label moves — on LinkedIn a plain
+ * post is called a "Story Post", but it is stored as POST like everywhere else.
+ */
+export function contentKindLabel(kind: ContentKind, platform?: ContentPlatform | null): string {
+  if (platform === "LINKEDIN" && kind === "POST") return "Story Post"
+  return CONTENT_KIND_LABELS[kind]
+}
+
+/**
  * Every status a post can be in, across both tracks.
  *
  * The order is the order the "Any status" filter lists them in: the video track
@@ -297,6 +314,23 @@ export const MAX_UPLOAD_BYTES = 2 * 1024 * 1024 * 1024
 export const DEFAULT_CYCLE_LENGTH = 30
 export const MAX_CYCLE_LENGTH = 365
 
+/** The most posts a cycle can be planned to hold — well past any real plan. */
+export const MAX_POSTS_PER_CYCLE = 500
+
+/**
+ * The posts-per-cycle target from a form field: null when left empty, which is
+ * how a target is cleared, and an error message when it is not a usable count.
+ */
+export function parsePostsPerCycle(raw: string): number | null | { error: string } {
+  const value = raw.trim()
+  if (!value) return null
+  const count = Number(value)
+  if (!Number.isInteger(count) || count < 1 || count > MAX_POSTS_PER_CYCLE) {
+    return { error: `Posts per cycle has to be a whole number from 1 to ${MAX_POSTS_PER_CYCLE}.` }
+  }
+  return count
+}
+
 export function isContentKind(value: string): value is ContentKind {
   return (CONTENT_KINDS as readonly string[]).includes(value)
 }
@@ -441,17 +475,6 @@ function daysBetween(from: Date, to: Date) {
   return Math.floor(ms / 86_400_000)
 }
 
-/**
- * Which cycle a date falls in, 1-based. Dates before the anchor return 0 — the
- * caller treats that as "outside the schedule" rather than clamping, because a
- * post dated before cycle 1 is a mistake worth showing, not hiding.
- */
-export function cycleNumberFor(date: Date, cycleStart: Date, cycleLength: number) {
-  const offset = daysBetween(cycleStart, date)
-  if (offset < 0) return 0
-  return Math.floor(offset / Math.max(1, cycleLength)) + 1
-}
-
 /** The last day of a cycle this long, as a date input value; "" without a start. */
 export function cycleEndDate(cycleStart: string, cycleLength: number) {
   const start = parseDateInput(cycleStart)
@@ -472,41 +495,156 @@ export function cycleLengthBetween(cycleStart: string, cycleEnd: string) {
   return days >= 1 && days <= MAX_CYCLE_LENGTH ? days : null
 }
 
-export function cycleFor(number: number, cycleStart: Date, cycleLength: number): Cycle {
-  const length = Math.max(1, cycleLength)
-  const start = addDays(startOfDay(cycleStart), (number - 1) * length)
-  return { number, start, end: addDays(start, length - 1) }
+/** A cycle whose dates someone set by hand — a ContentCycle row. */
+export type CycleOverride = { number: number; start: Date; end: Date }
+
+/** Everything a calendar's cycles are worked out from. */
+export type CycleSchedule = {
+  cycleStart: Date | null
+  cycleLength: number
+  /** Hand-set cycles. Optional so a select that skips them still type-checks. */
+  cycles?: CycleOverride[]
+}
+
+/** Safety stop for the walk below — a daily cycle still covers five years. */
+const MAX_CYCLES = 2000
+
+/**
+ * Works out the cycle after `previous` (or cycle 1 when there is none).
+ *
+ * A cycle with no hand-set dates follows on the day after the one before and
+ * runs the calendar's default length. A hand-set cycle keeps its own dates, so
+ * long as they still make sense: a start that now overlaps the cycle before
+ * (because that one was lengthened later) falls back to following on, and an
+ * end before the start falls back to the default length. Cycle 1 always starts
+ * on the calendar's anchor — that date lives in the settings, not here.
+ */
+function nextCycle(
+  previous: Cycle | null,
+  anchor: Date,
+  length: number,
+  override: CycleOverride | undefined,
+): Cycle {
+  const number = previous ? previous.number + 1 : 1
+  const followOn = previous ? addDays(previous.end, 1) : startOfDay(anchor)
+
+  let start = followOn
+  if (previous && override && daysBetween(previous.end, override.start) > 0) {
+    start = startOfDay(override.start)
+  }
+
+  let end = addDays(start, length - 1)
+  if (override && daysBetween(start, override.end) >= 0) end = startOfDay(override.end)
+
+  return { number, start, end }
+}
+
+/**
+ * Walks the cycles from cycle 1 until `reach` returns true for the latest one
+ * and every hand-set cycle has been passed.
+ */
+function walkCycles(schedule: CycleSchedule & { cycleStart: Date }, reach: (cycle: Cycle) => boolean) {
+  const length = Math.max(1, schedule.cycleLength)
+  const overrides = new Map((schedule.cycles ?? []).map((cycle) => [cycle.number, cycle]))
+  const lastOverride = Math.max(0, ...overrides.keys())
+
+  const cycles: Cycle[] = []
+  let previous: Cycle | null = null
+  while (cycles.length < MAX_CYCLES) {
+    const cycle: Cycle = nextCycle(previous, schedule.cycleStart, length, overrides.get(cycles.length + 1))
+    cycles.push(cycle)
+    previous = cycle
+    if (cycle.number >= lastOverride && reach(cycle)) break
+  }
+  return cycles
 }
 
 /**
  * Every cycle worth offering in the dropdown: from cycle 1 through whichever is
- * later, today's cycle or the cycle the last scheduled post lands in. Planning a
- * post three cycles ahead has to make that cycle selectable, and a client
- * catching up months later still needs to reach the current one.
+ * later, today's cycle or the cycle the last scheduled post lands in — and at
+ * least as far as the last hand-set cycle. Planning a post three cycles ahead
+ * has to make that cycle selectable, and a client catching up months later
+ * still needs to reach the current one.
  */
 export function buildCycles({
-  cycleStart,
-  cycleLength,
   dates,
   today = new Date(),
-}: {
+  ...schedule
+}: CycleSchedule & {
   cycleStart: Date
-  cycleLength: number
   dates: (Date | null)[]
   today?: Date
 }): Cycle[] {
-  const length = Math.max(1, cycleLength)
-  const highest = dates.reduce(
-    (max, date) => (date ? Math.max(max, cycleNumberFor(date, cycleStart, length)) : max),
-    cycleNumberFor(today, cycleStart, length),
+  const target = dates.reduce<Date>(
+    (latest, date) => (date && date > latest ? date : latest),
+    today,
   )
-  return Array.from({ length: Math.max(1, highest) }, (_, index) =>
-    cycleFor(index + 1, cycleStart, length),
-  )
+  return walkCycles(schedule, (cycle) => daysBetween(cycle.end, target) <= 0)
 }
 
-export function currentCycleNumber(cycleStart: Date, cycleLength: number, today = new Date()) {
-  return Math.max(1, cycleNumberFor(today, cycleStart, cycleLength))
+/**
+ * The cycle today falls in. Before cycle 1 that is cycle 1; in a gap between
+ * two hand-set cycles it is the one that just ended.
+ */
+export function currentCycleNumber(schedule: CycleSchedule & { cycleStart: Date }, today = new Date()) {
+  const cycles = walkCycles(schedule, (cycle) => daysBetween(cycle.end, today) <= 0)
+  let current = 1
+  for (const cycle of cycles) {
+    if (daysBetween(cycle.start, today) >= 0) current = cycle.number
+  }
+  return current
+}
+
+/**
+ * What saving new dates for one cycle writes.
+ *
+ * The edited cycle gets a row with its new dates. If it now starts on or before
+ * the previous cycle ends, the previous cycle is shortened to end the day
+ * before, rather than refusing the edit. Hand-set cycles after it that would
+ * now overlap are dropped, so they follow on from the new end instead. Cycle
+ * 1's start is the calendar anchor, so moving it moves `cycleStart` too.
+ */
+export function planCycleEdit(
+  schedule: CycleSchedule & { cycleStart: Date },
+  number: number,
+  start: Date,
+  end: Date,
+):
+  | { ok: false; error: string }
+  | { ok: true; cycleStart: Date | null; upserts: CycleOverride[]; removeNumbers: number[] } {
+  start = startOfDay(start)
+  end = startOfDay(end)
+  const days = daysBetween(start, end) + 1
+  if (days < 1) return { ok: false, error: "The end date has to be on or after the start date." }
+  if (days > MAX_CYCLE_LENGTH) {
+    return { ok: false, error: `A cycle can be at most ${MAX_CYCLE_LENGTH} days long.` }
+  }
+
+  const upserts: CycleOverride[] = [{ number, start, end }]
+  let cycleStart: Date | null = null
+
+  if (number === 1) {
+    cycleStart = start
+  } else {
+    const cycles = walkCycles(schedule, (cycle) => cycle.number >= number - 1)
+    const previous = cycles[number - 2]
+    if (previous && daysBetween(previous.end, start) <= 0) {
+      const trimmedEnd = addDays(start, -1)
+      if (daysBetween(previous.start, trimmedEnd) < 0) {
+        return {
+          ok: false,
+          error: `Cycle ${number} can't start before cycle ${number - 1} does. Pick a later start date.`,
+        }
+      }
+      upserts.push({ number: number - 1, start: previous.start, end: trimmedEnd })
+    }
+  }
+
+  const removeNumbers = (schedule.cycles ?? [])
+    .filter((cycle) => cycle.number > number && daysBetween(end, cycle.start) <= 0)
+    .map((cycle) => cycle.number)
+
+  return { ok: true, cycleStart, upserts, removeNumbers }
 }
 
 /** A cycle as the browser gets it — ISO bounds to compare on, a label to show. */
@@ -516,6 +654,21 @@ export type CycleOption = {
   endDate: string
   label: string
   isCurrent: boolean
+  /** Its dates were set by hand rather than worked out from the one before. */
+  isCustom: boolean
+  /**
+   * Team only: how many posts this cycle is planned to hold — its own count, or
+   * the calendar's posts-per-cycle. Always null on the client's side.
+   */
+  postTarget: number | null
+  /** Team only: the count above is this cycle's own, not the calendar default. */
+  hasOwnTarget: boolean
+}
+
+/** What the team's view knows about planned post counts. Never built for a client. */
+export type CycleTargets = {
+  postsPerCycle: number | null
+  cycleTargets: { number: number; posts: number }[]
 }
 
 /**
@@ -527,22 +680,26 @@ export type CycleOption = {
  * correctly as plain text, which is what the filter relies on.
  */
 export function toCycleOptions(
-  calendar: { cycleStart: Date | null; cycleLength: number },
+  calendar: CycleSchedule,
   dates: (Date | null)[],
+  /** The team's view passes these; the client's leaves them out. */
+  targets?: CycleTargets,
 ): CycleOption[] {
-  if (!calendar.cycleStart) return []
+  const { cycleStart } = calendar
+  if (!cycleStart) return []
 
-  const current = currentCycleNumber(calendar.cycleStart, calendar.cycleLength)
-  return buildCycles({
-    cycleStart: calendar.cycleStart,
-    cycleLength: calendar.cycleLength,
-    dates,
-  }).map((cycle) => ({
+  const custom = new Set((calendar.cycles ?? []).map((cycle) => cycle.number))
+  const own = new Map((targets?.cycleTargets ?? []).map((target) => [target.number, target.posts]))
+  const current = currentCycleNumber({ ...calendar, cycleStart })
+  return buildCycles({ ...calendar, cycleStart, dates }).map((cycle) => ({
     number: cycle.number,
     startDate: toDateInputValue(cycle.start),
     endDate: toDateInputValue(cycle.end),
     label: formatCycleRange(cycle),
     isCurrent: cycle.number === current,
+    isCustom: custom.has(cycle.number),
+    postTarget: own.get(cycle.number) ?? targets?.postsPerCycle ?? null,
+    hasOwnTarget: own.has(cycle.number),
   }))
 }
 
@@ -866,6 +1023,54 @@ export function calendarProgress(posts: CountablePost[]) {
     shared,
     published,
     percent: total === 0 ? 0 : Math.round((published / total) * 100),
+  }
+}
+
+/**
+ * The posts dated inside one cycle, compared by calendar day like the list's
+ * cycle filter, so the two never disagree about which cycle a post is in.
+ */
+export function postsInCycle<T extends { scheduledFor: Date | null }>(
+  posts: T[],
+  cycle: { startDate: string; endDate: string },
+): T[] {
+  return posts.filter((post) => {
+    const day = toDateInputValue(post.scheduledFor)
+    return day !== "" && day >= cycle.startDate && day <= cycle.endDate
+  })
+}
+
+/**
+ * Where one cycle stands against its post target. Only published posts count
+ * toward it — a post is delivered once it has gone out, not once it is planned.
+ */
+export type CycleTargetStatus = {
+  number: number
+  label: string
+  startDate: string
+  endDate: string
+  isCurrent: boolean
+  hasOwnTarget: boolean
+  target: number | null
+  published: number
+  planned: number
+}
+
+export function cycleTargetStatus(
+  cycle: CycleOption,
+  posts: (CountablePost & { scheduledFor: Date | null })[],
+): CycleTargetStatus {
+  const inCycle = postsInCycle(posts, cycle)
+  return {
+    number: cycle.number,
+    label: cycle.label,
+    startDate: cycle.startDate,
+    endDate: cycle.endDate,
+    isCurrent: cycle.isCurrent,
+    hasOwnTarget: cycle.hasOwnTarget,
+    target: cycle.postTarget,
+    published: inCycle.filter((post) => isLiveStatus(post.status)).length,
+    planned: inCycle.length,
   }
 }
 

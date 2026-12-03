@@ -112,16 +112,18 @@ export function InviteMemberDialog({ canGrantAdmin }: { canGrantAdmin: boolean }
                       </span>
                     </span>
                   </SelectItem>
-                  {canGrantAdmin ? (
-                    <SelectItem value="ADMIN">
-                      <span className="flex flex-col items-start">
-                        <span>{ROLE_LABELS.ADMIN}</span>
-                        <span className="text-muted-foreground text-xs">
-                          {ROLE_DESCRIPTIONS.ADMIN}
-                        </span>
-                      </span>
-                    </SelectItem>
-                  ) : null}
+                  {canGrantAdmin
+                    ? (["ADMIN", "SUPER_ADMIN"] as const).map((r) => (
+                        <SelectItem key={r} value={r}>
+                          <span className="flex flex-col items-start">
+                            <span>{ROLE_LABELS[r]}</span>
+                            <span className="text-muted-foreground text-xs">
+                              {ROLE_DESCRIPTIONS[r]}
+                            </span>
+                          </span>
+                        </SelectItem>
+                      ))
+                    : null}
                 </SelectContent>
               </Select>
             </div>

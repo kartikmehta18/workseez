@@ -6,7 +6,7 @@ import { ChevronLeft, ChevronRight, Plus } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import {
-  CONTENT_KIND_LABELS,
+  contentKindLabel,
   CONTENT_STATUS_LABELS,
   type ContentStatus,
   type PostView,
@@ -61,6 +61,17 @@ const LEGEND_STYLES: Record<ContentStatus, string> = {
   TO_BE_POSTED: "bg-amber-200",
   POSTED: "bg-emerald-200",
   OTHER: "bg-slate-200",
+}
+
+/**
+ * A post the client turned down. Overrides the status colour: whatever step the
+ * work is on, the thing to see from the month view is that it came back.
+ */
+const REJECTED_STYLE = "bg-red-100 text-red-900 hover:bg-red-200"
+
+/** The square's colour — rejected first, then the status. */
+function postStyle(post: PostView) {
+  return post.approval === "REJECTED" ? REJECTED_STYLE : DOT_STYLES[post.status]
 }
 
 /** yyyy-mm-dd in local time, matching PostView.scheduledDate. */
@@ -261,23 +272,33 @@ export function CalendarGrid({
                       and the add button are drawn over the top. */}
                   {entries.length > 0 ? (
                     <div className="divide-background absolute inset-0 flex flex-col divide-y-2">
-                      {entries.map((post) => (
-                        <button
-                          key={post.id}
-                          type="button"
-                          onClick={() => (onOpenDay ? onOpenDay(key) : onSelect(post.id))}
-                          title={`${CONTENT_KIND_LABELS[post.kind]} · ${CONTENT_STATUS_LABELS[post.status]} — ${post.title}`}
-                          className={cn(
-                            "focus-visible:ring-ring flex min-h-0 w-full flex-1 items-center justify-center gap-1 px-2 text-center text-[11px] leading-tight font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset",
-                            DOT_STYLES[post.status],
-                          )}
-                        >
-                          <KindIcon kind={post.kind} />
-                          <span className={entries.length > 2 ? "truncate" : "line-clamp-2"}>
-                            {post.title}
-                          </span>
-                        </button>
-                      ))}
+                      {entries.map((post) => {
+                        const rejected = post.approval === "REJECTED"
+                        return (
+                          <button
+                            key={post.id}
+                            type="button"
+                            onClick={() => (onOpenDay ? onOpenDay(key) : onSelect(post.id))}
+                            title={`${contentKindLabel(post.kind, post.platform)} · ${CONTENT_STATUS_LABELS[post.status]}${rejected ? " · Rejected" : ""} — ${post.title}`}
+                            className={cn(
+                              "focus-visible:ring-ring flex min-h-0 w-full flex-1 flex-col items-center justify-center gap-0.5 overflow-hidden px-2 text-center text-[11px] leading-tight font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset",
+                              postStyle(post),
+                            )}
+                          >
+                            <span className="flex max-w-full min-w-0 items-center justify-center gap-1">
+                              <KindIcon kind={post.kind} />
+                              <span className={entries.length > 2 ? "truncate" : "line-clamp-2"}>
+                                {post.title}
+                              </span>
+                            </span>
+                            {rejected ? (
+                              <span className="text-[10px] font-semibold tracking-wide text-red-700 uppercase">
+                                Rejected
+                              </span>
+                            ) : null}
+                          </button>
+                        )
+                      })}
                     </div>
                   ) : null}
 
@@ -316,6 +337,13 @@ export function CalendarGrid({
             {CONTENT_STATUS_LABELS[status]}
           </span>
         ))}
+        {/* Only when there is one to explain — the red otherwise means nothing. */}
+        {posts.some((post) => post.approval === "REJECTED") ? (
+          <span className="text-muted-foreground flex items-center gap-1.5 text-xs">
+            <span className="size-2.5 rounded-full bg-red-300" />
+            Rejected by client
+          </span>
+        ) : null}
       </div>
 
       {undated.length > 0 ? (
@@ -331,11 +359,16 @@ export function CalendarGrid({
                 onClick={() => onSelect(post.id)}
                 className={cn(
                   "flex max-w-full items-center gap-1.5 rounded px-2 py-1 text-xs font-medium transition-colors",
-                  DOT_STYLES[post.status],
+                  postStyle(post),
                 )}
               >
                 <KindIcon kind={post.kind} />
                 <span className="truncate">{post.title}</span>
+                {post.approval === "REJECTED" ? (
+                  <span className="shrink-0 text-[10px] font-semibold tracking-wide text-red-700 uppercase">
+                    Rejected
+                  </span>
+                ) : null}
               </button>
             ))}
           </div>

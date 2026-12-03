@@ -10,7 +10,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { CONTENT_KIND_LABELS, type PostView } from "@/lib/content"
+import { contentKindLabel, type PostView } from "@/lib/content"
 import { KindIcon, PostPlatformBadge, PostStatusBadge } from "./content-badges"
 
 /**
@@ -70,7 +70,7 @@ export function DayDialog({
                   <PostPlatformBadge platform={post.platform} />
                   <span className="text-muted-foreground flex items-center gap-1 text-xs">
                     <KindIcon kind={post.kind} />
-                    {CONTENT_KIND_LABELS[post.kind]}
+                    {contentKindLabel(post.kind, post.platform)}
                   </span>
                 </div>
                 <p className="mt-2 text-sm leading-snug font-medium wrap-break-word">{post.title}</p>

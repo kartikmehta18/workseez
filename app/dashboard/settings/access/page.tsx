@@ -35,7 +35,7 @@ export default async function UserAccessPage() {
       {!canSetRole ? (
         <p className="bg-muted text-muted-foreground mt-6 flex items-start gap-2 rounded-md p-3 text-sm">
           <ShieldCheck className="mt-0.5 size-4 shrink-0" />
-          Only the Super Admin can change roles. You can invite Managers and view the team.
+          Only a Super Admin can change roles. You can invite Managers and view the team.
         </p>
       ) : null}
 

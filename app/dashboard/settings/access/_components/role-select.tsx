@@ -12,7 +12,7 @@ import {
 import { ROLES, ROLE_DESCRIPTIONS, ROLE_LABELS, type Role } from "@/lib/rbac"
 import { setUserRole } from "../actions"
 
-/** The Super Admin's switch for turning someone into an Admin, Manager or Client. */
+/** A Super Admin's switch for turning someone into a Super Admin, Admin, Manager or Client. */
 export function RoleSelect({
   userId,
   role,
@@ -58,7 +58,7 @@ export function RoleSelect({
       </SelectTrigger>
       <SelectContent>
         {ROLES.map((r) => (
-          <SelectItem key={r} value={r} disabled={r === "SUPER_ADMIN"}>
+          <SelectItem key={r} value={r}>
             <span className="flex flex-col items-start">
               <span>{ROLE_LABELS[r]}</span>
               <span className="text-muted-foreground text-xs">{ROLE_DESCRIPTIONS[r]}</span>

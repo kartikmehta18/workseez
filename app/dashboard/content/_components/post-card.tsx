@@ -172,13 +172,24 @@ export const PostCard = React.memo(function PostCard({
   const showUpload = isVideo && (canManage || post.needsRawUpload)
   const linkLabels = contentLinkLabels(post.kind, post.platform)
   const blockTitle = contentBlockTitle(post.kind, post.platform)
-  // The finished piece itself, shown in the card when its link is a Drive one —
-  // so the artwork can be read against the copy without leaving the page.
-  const finalPreview = drivePreviewUrl(post.finalEditUrl)
+  // The piece itself, shown in the card when its link is a Drive one — so the
+  // artwork can be read against the copy without leaving the page. On LinkedIn
+  // the post's Drive link is the post, so it comes first; the final link stands
+  // in when that one is missing or not on Drive.
+  const postDrivePreview =
+    post.platform === "LINKEDIN" ? drivePreviewUrl(post.rawFileUrl) : null
+  const preview = postDrivePreview
+    ? { src: postDrivePreview, label: linkLabels.raw }
+    : (() => {
+        const src = drivePreviewUrl(post.finalEditUrl)
+        return src ? { src, label: linkLabels.final } : null
+      })()
   // The folder is a working link: once the post is published to the client the
   // finished piece is the link that matters, so the folder drops off the card.
-  // It stays editable in the post editor.
-  const folderUrl = post.shared ? null : post.editsFolderUrl
+  // It stays editable in the post editor. LinkedIn has no folder at all — the
+  // post's Drive link is the whole delivery.
+  const folderUrl =
+    post.shared || post.platform === "LINKEDIN" ? null : post.editsFolderUrl
   // On LinkedIn the description is pasted into LinkedIn by hand, so its heading
   // carries a copy button. Found by label, like the editor finds it.
   const description =
@@ -215,7 +226,7 @@ export const PostCard = React.memo(function PostCard({
             <ApprovalBadge approval={post.approval} />
             {canManage ? (
               <>
-                <PostKindBadge kind={post.kind} />
+                <PostKindBadge kind={post.kind} platform={post.platform} />
                 <SharedBadge shared={post.shared} />
               </>
             ) : null}
@@ -310,16 +321,16 @@ export const PostCard = React.memo(function PostCard({
                 </div>
               ) : null}
 
-              {finalPreview ? (
+              {preview ? (
                 <div>
                   <h4 className="text-muted-foreground text-[11px] font-semibold tracking-wider uppercase">
-                    {linkLabels.final}
+                    {preview.label}
                   </h4>
                   {/* Only mounted while the card is open, so a cycle of posts
                       does not load a Drive viewer each. */}
                   <iframe
-                    src={finalPreview}
-                    title={`${linkLabels.final} — ${post.title}`}
+                    src={preview.src}
+                    title={`${preview.label} — ${post.title}`}
                     loading="lazy"
                     allow="autoplay; fullscreen"
                     referrerPolicy="no-referrer"

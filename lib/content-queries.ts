@@ -68,12 +68,18 @@ const POST_ORDER = [
   { createdAt: "asc" },
 ] satisfies Prisma.ContentPostOrderByWithRelationInput[]
 
+/** Hand-set cycle dates — every view that numbers cycles needs them. */
+const CYCLE_SELECT = { number: true, start: true, end: true } satisfies Prisma.ContentCycleSelect
+
 const CALENDAR_INCLUDE = {
   client: {
     select: { id: true, name: true, company: true, ownerUserId: true, driveUrl: true },
   },
   createdBy: { select: { name: true, email: true } },
   posts: { orderBy: POST_ORDER, select: POST_LIST_SELECT },
+  cycles: { select: CYCLE_SELECT },
+  // Per-cycle post counts. Team-only — getOwnCalendar leaves them out.
+  cycleTargets: { select: { number: true, posts: true } },
 } satisfies Prisma.ContentCalendarInclude
 
 export type CalendarWithPosts = NonNullable<Awaited<ReturnType<typeof getCalendarForClient>>>
@@ -111,6 +117,8 @@ export async function getOwnCalendar(actor: Actor) {
         orderBy: POST_ORDER,
         select: POST_LIST_SELECT,
       },
+      // How many posts the team plans per cycle is their working detail.
+      cycleTargets: false,
     },
   })
 }
@@ -184,6 +192,7 @@ export async function listCalendarOverviews(actor: Actor) {
           title: true,
           cycleStart: true,
           cycleLength: true,
+          cycles: { select: CYCLE_SELECT },
           updatedAt: true,
           posts: {
             select: {

@@ -20,7 +20,7 @@ import {
 import { Badge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
 import {
-  CONTENT_KIND_LABELS,
+  contentKindLabel,
   CONTENT_PLATFORM_LABELS,
   CONTENT_STATUS_LABELS,
   normalizeStatusForKind,
@@ -278,11 +278,20 @@ export function KindIcon({ kind, className }: { kind: string; className?: string
 }
 
 /** Reel / Post / Carousel — quieter than the status, since it rarely changes. */
-export function PostKindBadge({ kind, className }: { kind: string; className?: string }) {
+export function PostKindBadge({
+  kind,
+  platform,
+  className,
+}: {
+  kind: string
+  /** Names the type the way the platform does — a LinkedIn post is a "Story Post". */
+  platform?: string
+  className?: string
+}) {
   return (
     <Badge variant="outline" className={cn("text-muted-foreground gap-1 font-medium", className)}>
       <KindIcon kind={kind} />
-      {CONTENT_KIND_LABELS[toContentKind(kind)]}
+      {contentKindLabel(toContentKind(kind), platform ? toContentPlatform(platform) : null)}
     </Badge>
   )
 }

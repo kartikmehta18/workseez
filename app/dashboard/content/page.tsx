@@ -90,6 +90,8 @@ async function ClientView({ actor }: { actor: Actor }) {
             cycleStart: toDateInputValue(calendar.cycleStart),
             cycleStartLabel: formatDayMonth(calendar.cycleStart),
             cycleLength: calendar.cycleLength,
+            // The team's delivery target — never sent to the client.
+            postsPerCycle: null,
             rawFolderUrl: calendar.rawFolderUrl,
             editsFolderUrl: calendar.editsFolderUrl,
           }}
@@ -158,7 +160,7 @@ async function TeamView({ actor }: { actor: Actor }) {
               : 0
             const cycle =
               calendar?.cycleStart != null
-                ? currentCycleNumber(calendar.cycleStart, calendar.cycleLength)
+                ? currentCycleNumber({ ...calendar, cycleStart: calendar.cycleStart })
                 : null
             // The next thing going out, which is what a manager scanning the
             // roster actually wants to know.

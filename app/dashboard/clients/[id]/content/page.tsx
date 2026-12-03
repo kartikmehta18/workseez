@@ -1,6 +1,6 @@
 import Link from "next/link"
 import { notFound } from "next/navigation"
-import { ArrowLeft, CalendarDays } from "lucide-react"
+import { ArrowLeft, CalendarDays, ExternalLink } from "lucide-react"
 
 import { prisma } from "@/lib/db"
 import { getCurrentActor, requireActor } from "@/lib/auth"
@@ -10,18 +10,26 @@ import {
   calendarProgress,
   calendarProgressByPlatform,
   currentCycleNumber,
+  cycleTargetStatus,
   formatDayMonth,
+  postsInCycle,
   toCycleOptions,
   toDateInputValue,
   toPostView,
 } from "@/lib/content"
 import { getCalendarForClient } from "@/lib/content-queries"
 import { driveConfigured, driveRootFolderId } from "@/lib/drive"
-import { Button } from "@/components/ui/button"
-import { CalendarPlatformProgress } from "@/app/dashboard/content/_components/content-badges"
+import { cn } from "@/lib/utils"
+import { Button, buttonVariants } from "@/components/ui/button"
+import { GoogleDriveIcon } from "@/components/ui/google-drive-icon"
 import { CycleBar } from "@/app/dashboard/content/_components/calendar-settings"
 import { CreateCalendarDialog } from "@/app/dashboard/content/_components/create-calendar-dialog"
 import { CreatePostDialog } from "@/app/dashboard/content/_components/create-post-dialog"
+import {
+  CycleProgressCard,
+  CycleTargetPopup,
+  CycleTargetsDialog,
+} from "@/app/dashboard/content/_components/cycle-targets"
 import { PostList } from "@/app/dashboard/content/_components/post-list"
 import { PublishAllButton } from "@/app/dashboard/content/_components/publish-all-button"
 
@@ -47,7 +55,12 @@ export default async function ClientContentPage({ params }: { params: Promise<{ 
   if (!canManage) notFound()
 
   const calendar = await getCalendarForClient(actor, id)
-  const canDelete = can(actor, "content:delete")
+  // Managers may delete a post but not the whole calendar.
+  const canDeleteCalendar = can(actor, "content:delete")
+  const canDeletePost = can(actor, "content:deletePost")
+  // The client's Drive, one click from the calendar: going back out to the
+  // client page to find it used to throw away a post that was half typed.
+  const driveUrl = client.driveUrl ?? calendar?.editsFolderUrl ?? calendar?.rawFolderUrl ?? null
 
   const header = (
     <>
@@ -74,9 +87,21 @@ export default async function ClientContentPage({ params }: { params: Promise<{ 
               calendarId={calendar.id}
               pendingCount={calendar.posts.filter((post) => post.sharedAt === null).length}
             />
+            {driveUrl ? (
+              <a
+                href={driveUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={cn(buttonVariants({ variant: "outline" }))}
+              >
+                <GoogleDriveIcon className="size-4" /> Drive
+                <ExternalLink className="text-muted-foreground size-3.5" />
+              </a>
+            ) : null}
             <CreatePostDialog
               calendarId={calendar.id}
               defaultDate={toDateInputValue(calendar.cycleStart) || null}
+              driveUrl={driveUrl}
             />
           </div>
         ) : null}
@@ -106,24 +131,59 @@ export default async function ClientContentPage({ params }: { params: Promise<{ 
   }
 
   const posts = calendar.posts.map((post) => toPostView(post, actor))
+  // The team's view, so the planned post counts come along.
   const cycles = toCycleOptions(
     calendar,
     calendar.posts.map((post) => post.scheduledFor),
+    { postsPerCycle: calendar.postsPerCycle, cycleTargets: calendar.cycleTargets },
   )
   const currentCycle = calendar.cycleStart
-    ? currentCycleNumber(calendar.cycleStart, calendar.cycleLength)
+    ? currentCycleNumber({ ...calendar, cycleStart: calendar.cycleStart })
     : null
   const progress = calendarProgress(calendar.posts)
   const feedback = calendar.posts.reduce((sum, post) => sum + post._count.comments, 0)
   const awaitingFootage = calendar.posts.filter((post) => post.needsRawUpload).length
 
+  // Every cycle up to two past the current one, posts or not, so the next
+  // months' targets can be set before anything is planned in them.
+  const lookAhead = new Date()
+  lookAhead.setDate(lookAhead.getDate() + calendar.cycleLength * 2)
+  const targetCycles = toCycleOptions(
+    calendar,
+    [...calendar.posts.map((post) => post.scheduledFor), lookAhead],
+    { postsPerCycle: calendar.postsPerCycle, cycleTargets: calendar.cycleTargets },
+  ).map((cycle) => ({
+    ...cycleTargetStatus(cycle, calendar.posts),
+    platforms: calendarProgressByPlatform(postsInCycle(calendar.posts, cycle)),
+  }))
+  // The platform split stays on the server; the dialog and popup need only counts.
+  const targetStatuses = targetCycles.map(({ platforms: _platforms, ...status }) => status)
+  const currentStatus = targetStatuses.find((cycle) => cycle.number === currentCycle) ?? null
+  const previousStatus =
+    currentCycle && currentCycle > 1
+      ? (targetStatuses.find((cycle) => cycle.number === currentCycle - 1) ?? null)
+      : null
+
   return (
     <div className="mx-auto w-full max-w-4xl space-y-4">
       {header}
 
+      <CycleTargetPopup
+        calendarId={calendar.id}
+        postsPerCycle={calendar.postsPerCycle}
+        cycles={targetStatuses}
+        current={currentStatus}
+        previous={previousStatus}
+      />
+
       <div className="grid gap-4 sm:grid-cols-3">
-        <div className="min-w-0 rounded-lg border p-4 sm:col-span-2">
-          <CalendarPlatformProgress platforms={calendarProgressByPlatform(calendar.posts)} />
+        <CycleProgressCard
+          calendarId={calendar.id}
+          postsPerCycle={calendar.postsPerCycle}
+          cycles={targetCycles}
+          initialNumber={currentCycle}
+          overall={{ published: progress.published, total: progress.total }}
+        >
           <p className="text-muted-foreground mt-2 text-xs">
             {progress.total === 0
               ? "Nothing on the calendar yet."
@@ -131,7 +191,7 @@ export default async function ClientContentPage({ params }: { params: Promise<{ 
                   awaitingFootage > 0 ? ` · ${awaitingFootage} waiting on footage` : ""
                 }${feedback > 0 ? ` · ${feedback} feedback` : ""}.`}
           </p>
-        </div>
+        </CycleProgressCard>
         <dl className="text-muted-foreground min-w-0 rounded-lg border p-4 text-xs">
           <dt>Created by</dt>
           <dd className="text-foreground wrap-break-word">
@@ -153,12 +213,20 @@ export default async function ClientContentPage({ params }: { params: Promise<{ 
           cycleStart: toDateInputValue(calendar.cycleStart),
           cycleStartLabel: calendar.cycleStart ? formatDayMonth(calendar.cycleStart) : null,
           cycleLength: calendar.cycleLength,
+          postsPerCycle: calendar.postsPerCycle,
           rawFolderUrl: calendar.rawFolderUrl,
           editsFolderUrl: calendar.editsFolderUrl,
         }}
         canManage
-        canDelete={canDelete}
-      />
+        canDelete={canDeleteCalendar}
+      >
+        <CycleTargetsDialog
+          calendarId={calendar.id}
+          postsPerCycle={calendar.postsPerCycle}
+          cycles={targetStatuses}
+          triggerLabel="Edit posts per cycle"
+        />
+      </CycleBar>
 
       {/* Uploads need both halves: a service account to write with, and a folder
           to write into. Saying which one is missing saves a support round trip. */}
@@ -179,13 +247,15 @@ export default async function ClientContentPage({ params }: { params: Promise<{ 
         cycles={cycles}
         viewerRole={actor.role}
         canManage
-        canDelete={canDelete}
+        canDelete={canDeletePost}
         canComment
         // Approving is the client's call; on this side only the Super Admin
         // records one for them.
         canDecide={actor.role === "SUPER_ADMIN"}
         driveEnabled={driveConfigured()}
         calendarId={calendar.id}
+        postsPerCycle={calendar.postsPerCycle}
+        driveUrl={driveUrl}
         emptyTitle="No posts yet"
         emptyHint="Add the first post of the cycle — title, type and date now, script next."
       />

@@ -259,7 +259,7 @@ export function UserDirectory({
                         {scopeFor(user)}
                       </TableCell>
                       <TableCell className="align-middle">
-                        {canSetRole && !isOwner ? (
+                        {canSetRole && !isOwner && !isSelf ? (
                           <RoleSelect
                             key={user.role}
                             userId={user.id}
@@ -351,7 +351,7 @@ export function UserDirectory({
                           : "No access key"}
                       </p>
 
-                      {(canSetRole && !isOwner) ||
+                      {(canSetRole && !isOwner && !isSelf) ||
                       (canDisable && !isOwner && !isSelf) ||
                       (canDelete && !isOwner && !isSelf) ||
                       (canResetKey && user.status !== "DISABLED") ? (
@@ -369,7 +369,7 @@ export function UserDirectory({
                               description={user.keyDescription ?? undefined}
                             />
                           ) : null}
-                          {canSetRole && !isOwner ? (
+                          {canSetRole && !isOwner && !isSelf ? (
                             <RoleSelect
                               key={user.role}
                               userId={user.id}

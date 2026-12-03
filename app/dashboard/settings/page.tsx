@@ -2,7 +2,7 @@ import Link from "next/link"
 import { Database, KeyRound, ShieldCheck, UserCog } from "lucide-react"
 import { prisma } from "@/lib/db"
 import { requireActor } from "@/lib/auth"
-import { can, ROLE_LABELS } from "@/lib/rbac"
+import { can, ROLE_LABELS, SUPER_ADMIN_EMAIL } from "@/lib/rbac"
 import { Badge } from "@/components/ui/badge"
 import {
   GenerateKeyButton,
@@ -110,7 +110,7 @@ export default async function SettingsPage() {
             <span className="block font-medium">User Access</span>
             <span className="text-muted-foreground text-sm">
               {can(actor, "user:setRole")
-                ? "Invite people and set who is an Admin, Manager or Client."
+                ? "Invite people and set who is a Super Admin, Admin, Manager or Client."
                 : "Invite Managers and review the team."}
             </span>
           </span>
@@ -127,13 +127,14 @@ export default async function SettingsPage() {
             <dd>Hostinger MariaDB (srv1826.hstgr.io)</dd>
             <dt className="text-muted-foreground">Sign-in</dt>
             <dd>Google OAuth, invite-only</dd>
-            <dt className="text-muted-foreground">Super Admin</dt>
-            <dd>{actor.email}</dd>
+            <dt className="text-muted-foreground">Owner</dt>
+            <dd>{SUPER_ADMIN_EMAIL}</dd>
           </dl>
           <p className="text-muted-foreground mt-4 flex items-start gap-2 text-xs">
             <ShieldCheck className="mt-0.5 size-3.5 shrink-0" />
-            The Super Admin is pinned by the SUPER_ADMIN_EMAIL environment variable, so this
-            account cannot be demoted or disabled from the UI.
+            The owner is pinned by the SUPER_ADMIN_EMAIL environment variable, so that account
+            cannot be demoted or disabled from the UI. Any Super Admin can make others Super
+            Admins from User Access.
           </p>
         </section>
       ) : null}
