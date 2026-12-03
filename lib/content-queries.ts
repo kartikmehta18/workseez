@@ -78,6 +78,8 @@ const CALENDAR_INCLUDE = {
   createdBy: { select: { name: true, email: true } },
   posts: { orderBy: POST_ORDER, select: POST_LIST_SELECT },
   cycles: { select: CYCLE_SELECT },
+  // Per-cycle post counts. Team-only — getOwnCalendar leaves them out.
+  cycleTargets: { select: { number: true, posts: true } },
 } satisfies Prisma.ContentCalendarInclude
 
 export type CalendarWithPosts = NonNullable<Awaited<ReturnType<typeof getCalendarForClient>>>
@@ -115,6 +117,8 @@ export async function getOwnCalendar(actor: Actor) {
         orderBy: POST_ORDER,
         select: POST_LIST_SELECT,
       },
+      // How many posts the team plans per cycle is their working detail.
+      cycleTargets: false,
     },
   })
 }

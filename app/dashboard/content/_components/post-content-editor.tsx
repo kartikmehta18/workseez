@@ -12,7 +12,7 @@ import { bodyToHtml, bodyToPlain, isRichBody } from "@/lib/rich-text"
 import { CopyButton } from "./copy-button"
 import { RichTextEditor } from "./rich-text-editor"
 import {
-  CONTENT_KIND_LABELS,
+  contentKindLabel,
   CONTENT_BODY_ALIASES,
   contentBlockTitle,
   contentBodyLabel,
@@ -393,8 +393,8 @@ export function PostContentEditor({
 
           {leavingScript ? (
             <p className="text-muted-foreground text-xs">
-              This is saved as a {CONTENT_KIND_LABELS[originalKind!]}. Its other script lines are
-              removed when you save it as a {CONTENT_KIND_LABELS[kind]} — cancel to keep them.
+              This is saved as a {contentKindLabel(originalKind!, platform)}. Its other script lines are
+              removed when you save it as a {contentKindLabel(kind, platform)} — cancel to keep them.
             </p>
           ) : null}
         </div>

@@ -107,6 +107,23 @@ export function contentKindsForPlatform(platform: ContentPlatform): readonly Con
 }
 
 /**
+ * The type a new post starts on for each platform — the first one offered,
+ * except on LinkedIn, where most of what goes out is an infographic.
+ */
+export function defaultKindForPlatform(platform: ContentPlatform): ContentKind {
+  return platform === "LINKEDIN" ? "INFOGRAPHIC" : CONTENT_KINDS_BY_PLATFORM[platform][0]
+}
+
+/**
+ * A type's name on a given platform. Only the label moves — on LinkedIn a plain
+ * post is called a "Story Post", but it is stored as POST like everywhere else.
+ */
+export function contentKindLabel(kind: ContentKind, platform?: ContentPlatform | null): string {
+  if (platform === "LINKEDIN" && kind === "POST") return "Story Post"
+  return CONTENT_KIND_LABELS[kind]
+}
+
+/**
  * Every status a post can be in, across both tracks.
  *
  * The order is the order the "Any status" filter lists them in: the video track
@@ -296,6 +313,23 @@ export const MAX_UPLOAD_BYTES = 2 * 1024 * 1024 * 1024
 
 export const DEFAULT_CYCLE_LENGTH = 30
 export const MAX_CYCLE_LENGTH = 365
+
+/** The most posts a cycle can be planned to hold — well past any real plan. */
+export const MAX_POSTS_PER_CYCLE = 500
+
+/**
+ * The posts-per-cycle target from a form field: null when left empty, which is
+ * how a target is cleared, and an error message when it is not a usable count.
+ */
+export function parsePostsPerCycle(raw: string): number | null | { error: string } {
+  const value = raw.trim()
+  if (!value) return null
+  const count = Number(value)
+  if (!Number.isInteger(count) || count < 1 || count > MAX_POSTS_PER_CYCLE) {
+    return { error: `Posts per cycle has to be a whole number from 1 to ${MAX_POSTS_PER_CYCLE}.` }
+  }
+  return count
+}
 
 export function isContentKind(value: string): value is ContentKind {
   return (CONTENT_KINDS as readonly string[]).includes(value)
@@ -622,6 +656,19 @@ export type CycleOption = {
   isCurrent: boolean
   /** Its dates were set by hand rather than worked out from the one before. */
   isCustom: boolean
+  /**
+   * Team only: how many posts this cycle is planned to hold — its own count, or
+   * the calendar's posts-per-cycle. Always null on the client's side.
+   */
+  postTarget: number | null
+  /** Team only: the count above is this cycle's own, not the calendar default. */
+  hasOwnTarget: boolean
+}
+
+/** What the team's view knows about planned post counts. Never built for a client. */
+export type CycleTargets = {
+  postsPerCycle: number | null
+  cycleTargets: { number: number; posts: number }[]
 }
 
 /**
@@ -632,11 +679,17 @@ export type CycleOption = {
  * against whichever locale rendered them, and ISO strings sort and compare
  * correctly as plain text, which is what the filter relies on.
  */
-export function toCycleOptions(calendar: CycleSchedule, dates: (Date | null)[]): CycleOption[] {
+export function toCycleOptions(
+  calendar: CycleSchedule,
+  dates: (Date | null)[],
+  /** The team's view passes these; the client's leaves them out. */
+  targets?: CycleTargets,
+): CycleOption[] {
   const { cycleStart } = calendar
   if (!cycleStart) return []
 
   const custom = new Set((calendar.cycles ?? []).map((cycle) => cycle.number))
+  const own = new Map((targets?.cycleTargets ?? []).map((target) => [target.number, target.posts]))
   const current = currentCycleNumber({ ...calendar, cycleStart })
   return buildCycles({ ...calendar, cycleStart, dates }).map((cycle) => ({
     number: cycle.number,
@@ -645,6 +698,8 @@ export function toCycleOptions(calendar: CycleSchedule, dates: (Date | null)[]):
     label: formatCycleRange(cycle),
     isCurrent: cycle.number === current,
     isCustom: custom.has(cycle.number),
+    postTarget: own.get(cycle.number) ?? targets?.postsPerCycle ?? null,
+    hasOwnTarget: own.has(cycle.number),
   }))
 }
 
@@ -968,6 +1023,54 @@ export function calendarProgress(posts: CountablePost[]) {
     shared,
     published,
     percent: total === 0 ? 0 : Math.round((published / total) * 100),
+  }
+}
+
+/**
+ * The posts dated inside one cycle, compared by calendar day like the list's
+ * cycle filter, so the two never disagree about which cycle a post is in.
+ */
+export function postsInCycle<T extends { scheduledFor: Date | null }>(
+  posts: T[],
+  cycle: { startDate: string; endDate: string },
+): T[] {
+  return posts.filter((post) => {
+    const day = toDateInputValue(post.scheduledFor)
+    return day !== "" && day >= cycle.startDate && day <= cycle.endDate
+  })
+}
+
+/**
+ * Where one cycle stands against its post target. Only published posts count
+ * toward it — a post is delivered once it has gone out, not once it is planned.
+ */
+export type CycleTargetStatus = {
+  number: number
+  label: string
+  startDate: string
+  endDate: string
+  isCurrent: boolean
+  hasOwnTarget: boolean
+  target: number | null
+  published: number
+  planned: number
+}
+
+export function cycleTargetStatus(
+  cycle: CycleOption,
+  posts: (CountablePost & { scheduledFor: Date | null })[],
+): CycleTargetStatus {
+  const inCycle = postsInCycle(posts, cycle)
+  return {
+    number: cycle.number,
+    label: cycle.label,
+    startDate: cycle.startDate,
+    endDate: cycle.endDate,
+    isCurrent: cycle.isCurrent,
+    hasOwnTarget: cycle.hasOwnTarget,
+    target: cycle.postTarget,
+    published: inCycle.filter((post) => isLiveStatus(post.status)).length,
+    planned: inCycle.length,
   }
 }
 

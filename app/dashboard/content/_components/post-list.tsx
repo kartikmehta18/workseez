@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input"
 import { cn } from "@/lib/utils"
 import {
   CONTENT_KINDS,
-  CONTENT_KIND_LABELS,
+  contentKindLabel,
   CONTENT_PLATFORMS,
   CONTENT_PLATFORM_LABELS,
   CONTENT_STATUSES,
@@ -49,6 +49,8 @@ export function PostList({
   canDecide,
   driveEnabled,
   calendarId,
+  postsPerCycle = null,
+  driveUrl = null,
   emptyTitle,
   emptyHint,
 }: {
@@ -66,6 +68,10 @@ export function PostList({
    * "+" on a day in the month grid open a new post already dated to that day.
    */
   calendarId?: string
+  /** Team only: the calendar default the edit-cycle dialog falls back to. */
+  postsPerCycle?: number | null
+  /** Team only: the client's Drive, linked from inside the new-post dialog. */
+  driveUrl?: string | null
   emptyTitle: string
   emptyHint: string
 }) {
@@ -250,6 +256,24 @@ export function PostList({
 
   const countLabel = `${filtered.length} ${filtered.length === 1 ? "post" : "posts"}`
 
+  /**
+   * Team only: how far the selected cycle is from its planned post count.
+   * Counted over every post in the cycle, not the filtered few — a search or a
+   * platform tab narrowing the list does not make the cycle any emptier.
+   */
+  const cycleTarget =
+    canManage && selectedCycle?.postTarget
+      ? {
+          planned: posts.filter(
+            (post) =>
+              post.scheduledDate !== null &&
+              post.scheduledDate >= selectedCycle.startDate &&
+              post.scheduledDate <= selectedCycle.endDate,
+          ).length,
+          target: selectedCycle.postTarget,
+        }
+      : null
+
   return (
     <div className="space-y-4">
       {/* Toolbar */}
@@ -286,7 +310,11 @@ export function PostList({
           ) : null}
 
           {canManage && calendarId && selectedCycle ? (
-            <EditCycleDialog calendarId={calendarId} cycle={selectedCycle} />
+            <EditCycleDialog
+              calendarId={calendarId}
+              cycle={selectedCycle}
+              postsPerCycle={postsPerCycle}
+            />
           ) : null}
 
           {/* Phone: Filters left, view switch right, on their own row. From sm
@@ -359,7 +387,7 @@ export function PostList({
                 <option value="ALL">Any type</option>
                 {CONTENT_KINDS.map((option) => (
                   <option key={option} value={option}>
-                    {CONTENT_KIND_LABELS[option]}
+                    {contentKindLabel(option, platform === "ALL" ? null : toContentPlatform(platform))}
                   </option>
                 ))}
               </select>
@@ -392,6 +420,19 @@ export function PostList({
           {selectedCycle ? (
             <span>
               · Cycle {selectedCycle.number}, {selectedCycle.label}
+            </span>
+          ) : null}
+          {cycleTarget ? (
+            <span
+              className={cn(
+                "rounded px-1.5 py-0.5 font-medium tabular-nums",
+                cycleTarget.planned >= cycleTarget.target
+                  ? "bg-emerald-50 text-emerald-700"
+                  : "bg-amber-50 text-amber-700",
+              )}
+              title="Team only — the client doesn't see this"
+            >
+              {cycleTarget.planned} of {cycleTarget.target} posts planned
             </span>
           ) : null}
           {filtersActive ? (
@@ -458,6 +499,7 @@ export function PostList({
               key={addDate}
               calendarId={calendarId}
               defaultDate={addDate}
+              driveUrl={driveUrl}
               open
               onOpenChange={(next) => {
                 if (!next) setAddDate(null)

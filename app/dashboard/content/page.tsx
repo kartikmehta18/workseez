@@ -90,6 +90,8 @@ async function ClientView({ actor }: { actor: Actor }) {
             cycleStart: toDateInputValue(calendar.cycleStart),
             cycleStartLabel: formatDayMonth(calendar.cycleStart),
             cycleLength: calendar.cycleLength,
+            // The team's delivery target — never sent to the client.
+            postsPerCycle: null,
             rawFolderUrl: calendar.rawFolderUrl,
             editsFolderUrl: calendar.editsFolderUrl,
           }}

@@ -60,12 +60,11 @@ export async function inviteTeamMember(formData: FormData): Promise<ActionResult
 
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail("Enter a valid email address.")
   if (!isRole(role)) return fail("Pick a valid role.")
-  if (role === "SUPER_ADMIN") return fail("There can only be one Super Admin.")
   if (role === "CLIENT") return fail("Add clients from the Clients page so they get a profile.")
 
-  // Only the Super Admin decides roles, so an Admin may only invite Managers.
+  // Only a Super Admin decides roles, so an Admin may only invite Managers.
   if (actor!.role !== "SUPER_ADMIN" && role !== "MANAGER") {
-    return fail("Only the Super Admin can grant the Admin role.")
+    return fail("Only a Super Admin can grant the Admin or Super Admin role.")
   }
 
   const existing = await prisma.user.findUnique({ where: { email } })
@@ -256,13 +255,14 @@ export async function showMyAccessKey(): Promise<ActionResult> {
 
 /**
  * Change someone's role. Super Admin only — this is the switch that turns a
- * person into an Admin, Manager or Client.
+ * person into a Super Admin, Admin, Manager or Client. Any Super Admin may
+ * grant or revoke the role, except on the bootstrap owner and on themselves.
  */
 export async function setUserRole(formData: FormData): Promise<ActionResult> {
   const actor = await getCurrentActor()
   const denied = guard(
     () => assertCan(actor, "user:setRole"),
-    "Only the Super Admin can change roles.",
+    "Only a Super Admin can change roles.",
   )
   if (denied) return denied
 
@@ -270,6 +270,8 @@ export async function setUserRole(formData: FormData): Promise<ActionResult> {
   const role = String(formData.get("role") ?? "")
   if (!userId) return fail("Missing user.")
   if (!isRole(role)) return fail("Pick a valid role.")
+  // Demoting yourself is a one-way door — ask another Super Admin instead.
+  if (userId === actor!.id) return fail("You can't change your own role.")
 
   const target = await prisma.user.findUnique({
     where: { id: userId },
@@ -279,8 +281,7 @@ export async function setUserRole(formData: FormData): Promise<ActionResult> {
 
   // The bootstrap owner is re-asserted as SUPER_ADMIN on every login, so a
   // demotion here would silently revert. Reject it rather than lie to the UI.
-  if (isSuperAdminEmail(target.email)) return fail("The Super Admin role cannot be changed.")
-  if (role === "SUPER_ADMIN") return fail("There can only be one Super Admin.")
+  if (isSuperAdminEmail(target.email)) return fail("The owner's role cannot be changed.")
 
   // A client's login is tied to their client profile; promoting them to a team
   // role would leave that profile with an owner who can see every other client.

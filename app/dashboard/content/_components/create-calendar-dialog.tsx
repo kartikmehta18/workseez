@@ -24,7 +24,7 @@ import {
 } from "@/components/ui/select"
 import { DEFAULT_CYCLE_LENGTH, toDateInputValue } from "@/lib/content"
 import { createCalendar } from "../actions"
-import { CycleDates } from "./calendar-settings"
+import { CycleDates, PostsPerCycleField } from "./calendar-settings"
 
 export type SelectableClient = { id: string; name: string; company: string | null }
 
@@ -94,6 +94,8 @@ export function CreateCalendarDialog({ clients }: { clients: SelectableClient[] 
               initialStart={toDateInputValue(new Date())}
               initialLength={DEFAULT_CYCLE_LENGTH}
             />
+
+            <PostsPerCycleField defaultValue={null} />
 
             <p className="text-muted-foreground text-xs">
               The client&apos;s existing Drive link is used for uploads to start with. Point it at a

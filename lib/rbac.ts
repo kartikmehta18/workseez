@@ -166,7 +166,7 @@ export const ROLE_LABELS: Record<Role, string> = {
 }
 
 export const ROLE_DESCRIPTIONS: Record<Role, string> = {
-  SUPER_ADMIN: "Full control, including role assignment.",
+  SUPER_ADMIN: "Full control, including granting Super Admin.",
   ADMIN: "Manages clients and the team, cannot change roles.",
   MANAGER: "Works on assigned clients only.",
   CLIENT: "Sees their own portal only.",

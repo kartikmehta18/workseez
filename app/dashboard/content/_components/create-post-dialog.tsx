@@ -2,9 +2,10 @@
 
 import * as React from "react"
 import { toast } from "sonner"
-import { Loader2, Plus } from "lucide-react"
+import { ExternalLink, Loader2, Plus } from "lucide-react"
 
-import { Button } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
+import { GoogleDriveIcon } from "@/components/ui/google-drive-icon"
 import {
   Dialog,
   DialogContent,
@@ -24,9 +25,11 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
+import { cn } from "@/lib/utils"
 import {
-  CONTENT_KIND_LABELS,
+  contentKindLabel,
   contentKindsForPlatform,
+  defaultKindForPlatform,
   CONTENT_PLATFORMS,
   CONTENT_PLATFORM_LABELS,
   CONTENT_STATUS_HINTS,
@@ -64,12 +67,18 @@ import { createPost } from "../actions"
 export function CreatePostDialog({
   calendarId,
   defaultDate,
+  driveUrl,
   open: controlledOpen,
   onOpenChange,
 }: {
   calendarId: string
   /** Pre-fills the date field — usually the selected cycle's start. */
   defaultDate?: string | null
+  /**
+   * The client's Drive, linked from inside the form so it can be opened in a
+   * new tab mid-post — closing a half-written post to go and find it loses it.
+   */
+  driveUrl?: string | null
   /**
    * Drives the dialog from outside and drops its own button, which is what the
    * "+" on a day in the month grid uses: the date comes from the square that
@@ -112,6 +121,7 @@ export function CreatePostDialog({
           <NewPostForm
             calendarId={calendarId}
             defaultDate={defaultDate}
+            driveUrl={driveUrl}
             onDone={() => setOpen(false)}
           />
         ) : null}
@@ -120,17 +130,19 @@ export function CreatePostDialog({
   )
 }
 
-/** What a new post starts as: LinkedIn, and the first type LinkedIn offers. */
+/** What a new post starts as: LinkedIn, and LinkedIn's default type. */
 const DEFAULT_PLATFORM: ContentPlatform = "LINKEDIN"
-const DEFAULT_KIND: ContentKind = contentKindsForPlatform(DEFAULT_PLATFORM)[0]
+const DEFAULT_KIND: ContentKind = defaultKindForPlatform(DEFAULT_PLATFORM)
 
 function NewPostForm({
   calendarId,
   defaultDate,
+  driveUrl,
   onDone,
 }: {
   calendarId: string
   defaultDate?: string | null
+  driveUrl?: string | null
   onDone: () => void
 }) {
   const [pending, startTransition] = React.useTransition()
@@ -183,7 +195,7 @@ function NewPostForm({
     const next = toContentPlatform(value)
     setPlatform(next)
     const kinds = contentKindsForPlatform(next)
-    changeKind(kinds.includes(kind) ? kind : kinds[0], next)
+    changeKind(kinds.includes(kind) ? kind : defaultKindForPlatform(next), next)
   }
 
   return (
@@ -199,6 +211,17 @@ function NewPostForm({
           The type you pick decides what gets written: a reel starts with the standard script lines,
           a post or a carousel with a title and its copy.
         </DialogDescription>
+        {driveUrl ? (
+          <a
+            href={driveUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={cn(buttonVariants({ variant: "outline", size: "sm" }), "mt-1 w-fit")}
+          >
+            <GoogleDriveIcon className="size-4" /> Open client Drive
+            <ExternalLink className="text-muted-foreground size-3.5" />
+          </a>
+        ) : null}
       </DialogHeader>
 
       <div className="grid gap-5 py-5">
@@ -243,7 +266,7 @@ function NewPostForm({
               <SelectContent>
                 {contentKindsForPlatform(platform).map((option) => (
                   <SelectItem key={option} value={option}>
-                    {CONTENT_KIND_LABELS[option]}
+                    {contentKindLabel(option, platform)}
                   </SelectItem>
                 ))}
               </SelectContent>

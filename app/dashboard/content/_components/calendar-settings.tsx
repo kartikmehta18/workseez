@@ -21,6 +21,7 @@ import {
   cycleLengthBetween,
   DEFAULT_CYCLE_LENGTH,
   MAX_CYCLE_LENGTH,
+  MAX_POSTS_PER_CYCLE,
 } from "@/lib/content"
 import { deleteCalendar, saveCalendarSettings } from "../actions"
 
@@ -31,6 +32,8 @@ export type CalendarSettings = {
   cycleStart: string
   cycleStartLabel: string | null
   cycleLength: number
+  /** Team only — the client's page always passes null. */
+  postsPerCycle: number | null
   rawFolderUrl: string | null
   editsFolderUrl: string | null
 }
@@ -46,10 +49,13 @@ export function CycleBar({
   settings,
   canManage,
   canDelete,
+  children,
 }: {
   settings: CalendarSettings
   canManage: boolean
   canDelete: boolean
+  /** Team only: extra controls after the settings button — the post-targets editor. */
+  children?: React.ReactNode
 }) {
   return (
     <div className="bg-muted/40 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border px-4 py-3">
@@ -58,9 +64,20 @@ export function CycleBar({
         <span className="text-muted-foreground">Cycle 1 starts:</span>{" "}
         <span className="font-semibold">{settings.cycleStartLabel ?? "not set"}</span>
       </p>
+      {/* Shown even when unset, so a calendar made before targets existed
+          still says where to set one. */}
+      {canManage ? (
+        <p className="text-sm">
+          <span className="text-muted-foreground">Posts per cycle:</span>{" "}
+          <span className="font-semibold tabular-nums">
+            {settings.postsPerCycle ?? "not set"}
+          </span>
+        </p>
+      ) : null}
       {canManage ? (
         <SettingsDialog settings={settings} canDelete={canDelete} />
       ) : null}
+      {canManage ? children : null}
       {/* Full width on a phone: wrapped onto its own line, ml-auto would push
           this note hard right and leave it reading as a stray fragment. */}
       <p className="text-muted-foreground w-full text-xs sm:ml-auto sm:w-auto">
@@ -141,6 +158,34 @@ export function CycleDates({
   )
 }
 
+/**
+ * How many posts each cycle is planned to hold. The team's number, never the
+ * client's: it is a delivery target, and only the team's pages ever read it.
+ * A single cycle can be given a different count from its "Edit cycle" dialog.
+ */
+export function PostsPerCycleField({ defaultValue }: { defaultValue: number | null }) {
+  return (
+    <div className="grid gap-2">
+      <Label htmlFor="calendar-posts-per-cycle">Posts per cycle</Label>
+      <Input
+        id="calendar-posts-per-cycle"
+        name="postsPerCycle"
+        type="number"
+        inputMode="numeric"
+        min={1}
+        max={MAX_POSTS_PER_CYCLE}
+        step={1}
+        defaultValue={defaultValue ?? ""}
+        placeholder="e.g. 12"
+      />
+      <p className="text-muted-foreground text-xs">
+        Team only — the client never sees it. Each cycle uses this unless you give it its own
+        count when editing that cycle. Leave empty for no target.
+      </p>
+    </div>
+  )
+}
+
 function SettingsDialog({
   settings,
   canDelete,
@@ -213,6 +258,8 @@ function SettingsDialog({
             </div>
 
             <CycleDates initialStart={settings.cycleStart} initialLength={settings.cycleLength} />
+
+            <PostsPerCycleField defaultValue={settings.postsPerCycle} />
 
             <div className="grid gap-2">
               <Label htmlFor="calendar-raw">Raw footage folder</Label>

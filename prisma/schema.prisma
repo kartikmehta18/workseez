@@ -338,6 +338,9 @@ model ContentCalendar {
   // one follow on from the cycle before at cycleLength days.
   cycleStart  DateTime?
   cycleLength Int       @default(30)
+  // How many posts the team plans to deliver in each cycle. Team-only: the
+  // client's view never receives it. Null when no target has been set.
+  postsPerCycle Int?
 
   // Drive parents for the whole client. A post's own raw folder is created
   // underneath rawFolderId the first time someone uploads to that post.
@@ -354,9 +357,29 @@ model ContentCalendar {
   createdById String?
   createdBy   User?   @relation("ContentCalendarCreator", fields: [createdById], references: [id], onDelete: SetNull)
 
-  client Client         @relation(fields: [clientId], references: [id], onDelete: Cascade)
-  posts  ContentPost[]
-  cycles ContentCycle[]
+  client       Client               @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  posts        ContentPost[]
+  cycles       ContentCycle[]
+  cycleTargets ContentCycleTarget[]
+}
+
+// How many posts one cycle is planned to hold, when it differs from the
+// calendar's postsPerCycle. Kept apart from ContentCycle: that row means "these
+// dates were set by hand", and resetting a cycle's dates must not take its
+// post count with it. Team-only, like postsPerCycle.
+model ContentCycleTarget {
+  id         String @id @default(cuid())
+  calendarId String
+  // 1-based, matching ContentCycle.number.
+  number     Int
+  posts      Int
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  calendar ContentCalendar @relation(fields: [calendarId], references: [id], onDelete: Cascade)
+
+  @@unique([calendarId, number])
 }
 
 // The dates of one cycle, set by hand. Only cycles someone has edited have a

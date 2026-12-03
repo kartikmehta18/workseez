@@ -16,7 +16,12 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { cycleLengthBetween, MAX_CYCLE_LENGTH, type CycleOption } from "@/lib/content"
+import {
+  cycleLengthBetween,
+  MAX_CYCLE_LENGTH,
+  MAX_POSTS_PER_CYCLE,
+  type CycleOption,
+} from "@/lib/content"
 import { resetCycleDates, saveCycleDates } from "../actions"
 
 /**
@@ -29,21 +34,28 @@ import { resetCycleDates, saveCycleDates } from "../actions"
 export function EditCycleDialog({
   calendarId,
   cycle,
+  postsPerCycle,
 }: {
   calendarId: string
   cycle: CycleOption
+  /** The calendar's default, shown as the hint when this cycle has no count of its own. */
+  postsPerCycle: number | null
 }) {
+  const ownTarget = cycle.hasOwnTarget && cycle.postTarget ? String(cycle.postTarget) : ""
   const [open, setOpen] = React.useState(false)
   const [start, setStart] = React.useState(cycle.startDate)
   const [end, setEnd] = React.useState(cycle.endDate)
+  const [postTarget, setPostTarget] = React.useState(ownTarget)
   const [pending, startTransition] = React.useTransition()
 
   const length = cycleLengthBetween(start, end)
+  const datesUnchanged = start === cycle.startDate && end === cycle.endDate
 
   const onOpenChange = (next: boolean) => {
     if (next) {
       setStart(cycle.startDate)
       setEnd(cycle.endDate)
+      setPostTarget(ownTarget)
     }
     setOpen(next)
   }
@@ -73,15 +85,16 @@ export function EditCycleDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogTrigger asChild>
         <Button variant="outline" size="sm" className="h-10">
-          <CalendarCog /> Edit cycle {cycle.number} dates
+          <CalendarCog /> Edit cycle {cycle.number}
         </Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-md">
         <form action={onSubmit}>
           <input type="hidden" name="calendarId" value={calendarId} />
           <input type="hidden" name="number" value={cycle.number} />
+          {datesUnchanged ? <input type="hidden" name="datesUnchanged" value="1" /> : null}
           <DialogHeader>
-            <DialogTitle>Cycle {cycle.number} dates</DialogTitle>
+            <DialogTitle>Cycle {cycle.number}</DialogTitle>
             <DialogDescription>
               Currently {cycle.label}. Cycles after this one follow on from its end date unless
               you&apos;ve set their dates too.
@@ -120,6 +133,28 @@ export function EditCycleDialog({
                 ? " Starting before the previous cycle ends shortens that one to fit."
                 : " Moving cycle 1's start moves the calendar's anchor date too."}
             </p>
+
+            <div className="grid gap-2 sm:col-span-2">
+              <Label htmlFor="cycle-post-target">Number of posts</Label>
+              <Input
+                id="cycle-post-target"
+                name="postTarget"
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={MAX_POSTS_PER_CYCLE}
+                step={1}
+                value={postTarget}
+                onChange={(event) => setPostTarget(event.target.value)}
+                placeholder={postsPerCycle ? `${postsPerCycle} (calendar default)` : "Not set"}
+              />
+              <p className="text-muted-foreground text-xs">
+                Team only — the client never sees it.{" "}
+                {postsPerCycle
+                  ? `Leave empty to use the calendar's ${postsPerCycle} per cycle.`
+                  : "Leave empty for no target."}
+              </p>
+            </div>
           </div>
 
           <DialogFooter className="sm:justify-between">
